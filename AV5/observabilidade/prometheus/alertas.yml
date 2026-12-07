@@ -1,0 +1,33 @@
+# Regras de alerta (visíveis em http://localhost:9090/alerts). Os limiares espelham os painéis do Grafana.
+groups:
+  - name: cinebridge-saude
+    rules:
+      - alert: ServicoForaDoAr
+        expr: up{servico=~"cinebridge-.*"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.servico }} não responde ao scrape ({{ $labels.instance }})" }
+
+      - alert: LatenciaP99Alta
+        expr: histogram_quantile(0.99, sum by (le, servico) (rate(cinebridge_http_duracao_segundos_bucket[5m]))) > 2
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "p99 de {{ $labels.servico }} acima de 2 s" }
+
+      - alert: TaxaDeErrosAlta
+        expr: sum by (servico) (rate(cinebridge_http_erros_total{status=~"5.."}[5m])) / sum by (servico) (rate(cinebridge_http_requisicoes_total[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Mais de 5% de erros 5xx em {{ $labels.servico }}" }
+
+      - alert: FilaRabbitMQAcumulando
+        expr: rabbitmq_queue_messages_ready > 100
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Mais de 100 mensagens aguardando no RabbitMQ" }
+
+      - alert: CPUAlta
+        expr: avg by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service=~"cinebridge-.*"}[1m])) * 100 > 70
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "CPU acima de 70% em {{ $labels.container_label_com_docker_compose_service }} (a governança tenta escalar)" }

@@ -1,0 +1,45 @@
+# Prometheus do cinebridge. Recarrega com:  docker compose kill -s HUP prometheus
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alertas.yml
+
+# Descoberta por DNS: o nome do serviço na rede cinebridge-net resolve para TODOS os containers com aquele alias,
+# inclusive as réplicas que a governança subir. O rótulo `servico` é acrescentado aqui.
+scrape_configs:
+  - job_name: cinebridge-api
+    dns_sd_configs: [{ names: [cinebridge-api], type: A, port: 3000, refresh_interval: 15s }]
+    relabel_configs: [{ target_label: servico, replacement: cinebridge-api }]
+
+  - job_name: cinebridge-profissionais
+    dns_sd_configs: [{ names: [cinebridge-profissionais], type: A, port: 3001, refresh_interval: 15s }]
+    relabel_configs: [{ target_label: servico, replacement: cinebridge-profissionais }]
+
+  - job_name: cinebridge-projetos
+    dns_sd_configs: [{ names: [cinebridge-projetos], type: A, port: 3002, refresh_interval: 15s }]
+    relabel_configs: [{ target_label: servico, replacement: cinebridge-projetos }]
+
+  - job_name: cinebridge-notificacoes
+    dns_sd_configs: [{ names: [cinebridge-notificacoes], type: A, port: 3003, refresh_interval: 15s }]
+    relabel_configs: [{ target_label: servico, replacement: cinebridge-notificacoes }]
+
+  - job_name: cinebridge-governanca
+    static_configs: [{ targets: ["cinebridge-governanca:3004"], labels: { servico: cinebridge-governanca } }]
+
+  # RabbitMQ: plugin rabbitmq_prometheus (porta 15692). O endpoint /metrics/detailed traz as métricas POR FILA.
+  - job_name: rabbitmq
+    static_configs: [{ targets: ["cinebridge-mq:15692"], labels: { servico: cinebridge-mq } }]
+
+  - job_name: rabbitmq-filas
+    metrics_path: /metrics/detailed
+    params: { family: [queue_coarse_metrics] }
+    static_configs: [{ targets: ["cinebridge-mq:15692"], labels: { servico: cinebridge-mq } }]
+
+  # CPU e memória de cada container (rótulos container_label_com_docker_compose_service etc.).
+  - job_name: cadvisor
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]

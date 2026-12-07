@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.git
+.gitignore
+.gitattributes
+.env
+env
+docker
+docker-compose.yml
+*.log
+exemplos
+scripts
+README.md

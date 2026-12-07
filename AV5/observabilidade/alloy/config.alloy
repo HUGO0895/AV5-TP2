@@ -1,0 +1,51 @@
+// Grafana Alloy: lê os logs (JSON) de todos os containers do projeto "cinebridge" pelo socket do Docker e envia ao Loki.
+// (Substitui o plugin "loki-docker-driver", que exige instalação manual em cada máquina e não funciona igual no Windows.)
+
+discovery.docker "cinebridge" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "cinebridge" {
+  targets = discovery.docker.cinebridge.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = "cinebridge"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "servico"
+  }
+}
+
+loki.source.docker "cinebridge" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.cinebridge.output
+  forward_to       = [loki.process.json.receiver]
+  refresh_interval = "5s"
+}
+
+// Linhas JSON dos microsserviços: extrai o nível como rótulo (baixa cardinalidade). O correlationId/traceId
+// continuam dentro da linha e são consultados com `| json`.
+loki.process "json" {
+  stage.json {
+    expressions = { nivel = "nivel" }
+  }
+  stage.labels {
+    values = { nivel = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
